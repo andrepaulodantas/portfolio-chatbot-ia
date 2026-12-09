@@ -1,0 +1,21 @@
+[project]
+name = "fonte"
+version = "0.1.0"
+description = "API do Fonte: chatbot com RAG local e modo mock."
+requires-python = ">=3.11"
+authors = [{ name = "André Paulo Dantas de Araújo" }]
+license = { text = "MIT" }
+dependencies = [
+  "fastapi==0.166.0",
+  "uvicorn[standard]==0.56.0",
+  "httpx==0.29.0",
+  "scikit-learn==1.9.1",
+  "numpy==2.5.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "httpx2==2.18.1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
