@@ -13,181 +13,6 @@ André Paulo Dantas de Araújo · Doutor em Ciência da Computação, Universida
 O nome Fonte é literal: cada resposta aponta o trecho de onde saiu.  
 The name Fonte means source: each answer points at the passage it came from.
 
-## Português
-
-### O que é
-
-Fonte é um chatbot web. A tela é Next.js. A API é FastAPI. O acervo são arquivos Markdown em `data/`. A pergunta recupera os blocos mais próximos e a resposta cita esses blocos.
-
-Dá para rodar o projeto inteiro sem rede e sem chave. Com `OPENAI_API_KEY` vazio, a API não chama modelo nenhum: monta a resposta com frases do bloco recuperado. Com a chave definida, a mesma rota fala com um endpoint compatível com chat completions e devolve o texto em fluxo. Se essa chamada falha, a API volta para a resposta local.
-
-A interface guarda o histórico da conversa no navegador, mostra um painel com título, caminho, score e recorte de cada bloco, e troca o idioma da tela entre português e inglês.
-
-### Arquitetura
-
-![Diagrama: navegador, Next.js, FastAPI, índice e resposta](docs/architecture.png)
-
-```mermaid
-flowchart LR
-  UI["Next.js\nconversa, histórico, fontes"] -->|text/event-stream| API["FastAPI\n/chat e /health"]
-  API --> RAG["TF-IDF\nou fallback local"]
-  RAG --> DOCS["data/*.md"]
-  API --> LLM["Provedor\nou modo mock"]
-```
-
-O navegador só fala com o Next.js. `app/api/chat` e `app/api/health` fazem proxy para o FastAPI. O fluxo de `/chat` tem quatro eventos: `meta`, `sources`, `token` e `done`.
-
-Na subida, cada Markdown é partido nos títulos. O recuperador padrão é TF-IDF, com scikit-learn: unigramas e bigramas, acentos dobrados, palavras funcionais do português e do inglês fora do vetor, ordenação por cosseno. `RETRIEVER=local-hash` troca isso por um embedding esparso do `HashingVectorizer`, calculado na hora, sem arquivo de pesos. `RETRIEVER=embeddings` tenta carregar `sentence-transformers` com o nome em `EMBEDDING_MODEL`. Se a biblioteca ou os pesos não estiverem na máquina, o índice cai para TF-IDF e `/health` informa o backend que ficou carregado.
-
-### Stack
-
-- Next.js 15, React 19, TypeScript, Tailwind CSS
-- FastAPI, Uvicorn, Pydantic, HTTPX
-- scikit-learn e NumPy para o índice
-- pytest para a API
-- teste de unidade do parser de SSE e `tsc --noEmit` na interface
-- GitHub Actions, dois trabalhos: API e interface
-
-### Estrutura
-
-```text
-.
-├── data/                     notas Markdown indexadas
-├── backend/
-│   ├── app/                  FastAPI, índice, gerador e modo mock
-│   ├── tests/                pytest
-│   ├── pyproject.toml
-│   └── requirements.txt
-├── frontend/
-│   ├── app/                  App Router e proxy /api/chat, /api/health
-│   ├── components/           conversa, histórico, compositor, fontes
-│   └── lib/                  parser SSE, títulos, textos da interface
-├── docs/                     captura e diagrama
-├── scripts/dev.sh            sobe API e interface juntas
-├── .env.example
-└── .github/workflows/ci.yml
-```
-
-### Como executar
-
-Os comandos abaixo foram usados em Linux com Python 3.12.3, Node.js 22.23.5 e npm 10.9.9. Git 2.43. Em macOS o mesmo roteiro vale. No Windows, os dois processos podem ser abertos em terminais separados, como na seção de execução manual.
-
-#### Pré-requisitos
-
-- Git 2.30 ou mais novo
-- Python 3.11 ou mais novo, com o módulo `venv`. No Ubuntu 24.04 o pacote é `python3.12-venv`. Este repositório foi testado com Python 3.12.3.
-- Node.js 22 e npm 10. A checagem de tipos e o teste da interface usam o runner nativo do Node via `tsx`.
-
-#### Clonar
-
-```bash
-git clone https://github.com/andrepaulodantas/portfolio-chatbot-ia.git
-cd portfolio-chatbot-ia
-```
-
-#### Ambiente
-
-```bash
-cp .env.example .env
-```
-
-O exemplo já deixa `OPENAI_API_KEY` vazio. Não coloque segredo no repositório. `.env` está no `.gitignore`.
-
-Variáveis que importam:
-
-| Variável | Papel |
-| --- | --- |
-| `OPENAI_API_KEY` | Vazia: modo mock. Preenchida: chama o provedor. |
-| `LLM_BASE_URL` | Base compatível com chat completions. Padrão `https://api.openai.com/v1`. |
-| `LLM_MODEL` | Nome do modelo nesse provedor. Padrão `gpt-4o-mini`. |
-| `RETRIEVER` | `tfidf` (padrão), `local-hash` ou `embeddings`. |
-| `EMBEDDING_MODEL` | Só se `RETRIEVER=embeddings`. Não vem baixado. |
-| `API_URL` | Para onde o Next.js encaminha `/api/chat`. Padrão `http://127.0.0.1:8000`. |
-| `MOCK_TOKEN_DELAY_MS` | Pausa entre pedaços da resposta local, para a tela mostrar o fluxo. |
-| `CORS_ORIGINS` | Origens liberadas na API. |
-
-#### Instalar
-
-Ambiente Python isolado na raiz do repositório:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
-```
-
-Interface:
-
-```bash
-npm ci --prefix frontend
-```
-
-`scripts/dev.sh` cria o venv e instala as duas pontas se ainda não existirem. Os comandos acima deixam o passo explícito.
-
-#### Rodar
-
-```bash
-chmod +x scripts/dev.sh
-./scripts/dev.sh
-```
-
-- Interface: http://127.0.0.1:3000
-- API: http://127.0.0.1:8000
-- Documentação interativa da API: http://127.0.0.1:8000/docs
-
-O script encerra os dois processos juntos quando um deles sai. Para subir cada um num terminal:
-
-```bash
-source .venv/bin/activate
-uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
-
-```bash
-cd frontend
-API_URL=http://127.0.0.1:8000 npm run dev -- --hostname 127.0.0.1 --port 3000
-```
-
-Uma pergunta que cai no acervo: "Como funciona o modo mock?". Outra, em inglês: "How does mock mode work?". Uma pergunta fora do acervo, como a capital de um país, recebe a frase de que isso não está nos documentos. A API não completa o buraco com conhecimento de fora.
-
-#### Testes
-
-```bash
-cd backend && ../.venv/bin/pytest -q
-cd ../frontend && npm run typecheck && npm test
-```
-
-O pytest cobre saúde do índice, qual arquivo volta para perguntas conhecidas, o fluxo SSE em modo mock, a forma do pedido ao provedor e a queda para a resposta local quando a chamada falha. A interface verifica o parser de eventos e o corte do título da conversa, e o `tsc` confere o TypeScript.
-
-O GitHub Actions repete esses dois blocos em Python 3.12 e Node.js 22.
-
-#### Modo mock
-
-Se `OPENAI_API_KEY` está ausente ou em branco, `/health` responde `"mode": "mock"` e `"model": null`. O `/chat` recupera os blocos, manda a lista no evento `sources` e em seguida emite a resposta em pedaços no evento `token`. A resposta local é extrativa: pega a frase do melhor bloco que mais cruza com a pergunta e a frase seguinte, na ordem do documento, com uma linha dizendo que o texto veio dos documentos. Não há chamada de rede.
-
-`MOCK_TOKEN_DELAY_MS` só controla o intervalo dessa emissão. Nos testes o valor é zero.
-
-Para usar um modelo, preencha a chave e, se quiser, `LLM_BASE_URL` e `LLM_MODEL`. O cliente pede `stream: true` em `{LLM_BASE_URL}/chat/completions`. A chave fica no header `Authorization` e não é escrita na resposta. Se a conexão ou o status falham, o evento `done` vem com `"mode": "mock-fallback"` e o corpo passa a ser a resposta local. A tela continua utilizável.
-
-O índice denso é opcional de propósito. Para poucos Markdowns, TF-IDF acerta a pergunta lexical e não exige download. O fallback existe para o processo subir mesmo quando o modelo de sentenças não está instalado.
-
-#### API
-
-```bash
-curl -s http://127.0.0.1:8000/health
-```
-
-```bash
-curl -N -X POST http://127.0.0.1:8000/chat \
-  -H 'content-type: application/json' \
-  -d '{"messages":[{"role":"user","content":"Como funciona o modo mock?"}]}'
-```
-
-O corpo aceita até 40 mensagens, com `role` em `user`, `assistant` ou `system`, e `top_k` de 1 a 8. A recuperação usa a última mensagem de usuário. Quando há provedor, as últimas 12 mensagens de usuário e assistente seguem junto com o pedido.
-
-### Licença
-
-MIT. Copyright (c) 2026 André Paulo Dantas de Araújo. O texto está em `LICENSE`.
-
 ## English
 
 ### What it is
@@ -362,3 +187,178 @@ The body accepts up to 40 messages, with `role` of `user`, `assistant` or `syste
 ### License
 
 MIT. Copyright (c) 2026 André Paulo Dantas de Araújo. The text is in `LICENSE`.
+
+## Português
+
+### O que é
+
+Fonte é um chatbot web. A tela é Next.js. A API é FastAPI. O acervo são arquivos Markdown em `data/`. A pergunta recupera os blocos mais próximos e a resposta cita esses blocos.
+
+Dá para rodar o projeto inteiro sem rede e sem chave. Com `OPENAI_API_KEY` vazio, a API não chama modelo nenhum: monta a resposta com frases do bloco recuperado. Com a chave definida, a mesma rota fala com um endpoint compatível com chat completions e devolve o texto em fluxo. Se essa chamada falha, a API volta para a resposta local.
+
+A interface guarda o histórico da conversa no navegador, mostra um painel com título, caminho, score e recorte de cada bloco, e troca o idioma da tela entre português e inglês.
+
+### Arquitetura
+
+![Diagrama: navegador, Next.js, FastAPI, índice e resposta](docs/architecture.png)
+
+```mermaid
+flowchart LR
+  UI["Next.js\nconversa, histórico, fontes"] -->|text/event-stream| API["FastAPI\n/chat e /health"]
+  API --> RAG["TF-IDF\nou fallback local"]
+  RAG --> DOCS["data/*.md"]
+  API --> LLM["Provedor\nou modo mock"]
+```
+
+O navegador só fala com o Next.js. `app/api/chat` e `app/api/health` fazem proxy para o FastAPI. O fluxo de `/chat` tem quatro eventos: `meta`, `sources`, `token` e `done`.
+
+Na subida, cada Markdown é partido nos títulos. O recuperador padrão é TF-IDF, com scikit-learn: unigramas e bigramas, acentos dobrados, palavras funcionais do português e do inglês fora do vetor, ordenação por cosseno. `RETRIEVER=local-hash` troca isso por um embedding esparso do `HashingVectorizer`, calculado na hora, sem arquivo de pesos. `RETRIEVER=embeddings` tenta carregar `sentence-transformers` com o nome em `EMBEDDING_MODEL`. Se a biblioteca ou os pesos não estiverem na máquina, o índice cai para TF-IDF e `/health` informa o backend que ficou carregado.
+
+### Stack
+
+- Next.js 15, React 19, TypeScript, Tailwind CSS
+- FastAPI, Uvicorn, Pydantic, HTTPX
+- scikit-learn e NumPy para o índice
+- pytest para a API
+- teste de unidade do parser de SSE e `tsc --noEmit` na interface
+- GitHub Actions, dois trabalhos: API e interface
+
+### Estrutura
+
+```text
+.
+├── data/                     notas Markdown indexadas
+├── backend/
+│   ├── app/                  FastAPI, índice, gerador e modo mock
+│   ├── tests/                pytest
+│   ├── pyproject.toml
+│   └── requirements.txt
+├── frontend/
+│   ├── app/                  App Router e proxy /api/chat, /api/health
+│   ├── components/           conversa, histórico, compositor, fontes
+│   └── lib/                  parser SSE, títulos, textos da interface
+├── docs/                     captura e diagrama
+├── scripts/dev.sh            sobe API e interface juntas
+├── .env.example
+└── .github/workflows/ci.yml
+```
+
+### Como executar
+
+Os comandos abaixo foram usados em Linux com Python 3.12.3, Node.js 22.23.5 e npm 10.9.9. Git 2.43. Em macOS o mesmo roteiro vale. No Windows, os dois processos podem ser abertos em terminais separados, como na seção de execução manual.
+
+#### Pré-requisitos
+
+- Git 2.30 ou mais novo
+- Python 3.11 ou mais novo, com o módulo `venv`. No Ubuntu 24.04 o pacote é `python3.12-venv`. Este repositório foi testado com Python 3.12.3.
+- Node.js 22 e npm 10. A checagem de tipos e o teste da interface usam o runner nativo do Node via `tsx`.
+
+#### Clonar
+
+```bash
+git clone https://github.com/andrepaulodantas/portfolio-chatbot-ia.git
+cd portfolio-chatbot-ia
+```
+
+#### Ambiente
+
+```bash
+cp .env.example .env
+```
+
+O exemplo já deixa `OPENAI_API_KEY` vazio. Não coloque segredo no repositório. `.env` está no `.gitignore`.
+
+Variáveis que importam:
+
+| Variável | Papel |
+| --- | --- |
+| `OPENAI_API_KEY` | Vazia: modo mock. Preenchida: chama o provedor. |
+| `LLM_BASE_URL` | Base compatível com chat completions. Padrão `https://api.openai.com/v1`. |
+| `LLM_MODEL` | Nome do modelo nesse provedor. Padrão `gpt-4o-mini`. |
+| `RETRIEVER` | `tfidf` (padrão), `local-hash` ou `embeddings`. |
+| `EMBEDDING_MODEL` | Só se `RETRIEVER=embeddings`. Não vem baixado. |
+| `API_URL` | Para onde o Next.js encaminha `/api/chat`. Padrão `http://127.0.0.1:8000`. |
+| `MOCK_TOKEN_DELAY_MS` | Pausa entre pedaços da resposta local, para a tela mostrar o fluxo. |
+| `CORS_ORIGINS` | Origens liberadas na API. |
+
+#### Instalar
+
+Ambiente Python isolado na raiz do repositório:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+```
+
+Interface:
+
+```bash
+npm ci --prefix frontend
+```
+
+`scripts/dev.sh` cria o venv e instala as duas pontas se ainda não existirem. Os comandos acima deixam o passo explícito.
+
+#### Rodar
+
+```bash
+chmod +x scripts/dev.sh
+./scripts/dev.sh
+```
+
+- Interface: http://127.0.0.1:3000
+- API: http://127.0.0.1:8000
+- Documentação interativa da API: http://127.0.0.1:8000/docs
+
+O script encerra os dois processos juntos quando um deles sai. Para subir cada um num terminal:
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+```bash
+cd frontend
+API_URL=http://127.0.0.1:8000 npm run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Uma pergunta que cai no acervo: "Como funciona o modo mock?". Outra, em inglês: "How does mock mode work?". Uma pergunta fora do acervo, como a capital de um país, recebe a frase de que isso não está nos documentos. A API não completa o buraco com conhecimento de fora.
+
+#### Testes
+
+```bash
+cd backend && ../.venv/bin/pytest -q
+cd ../frontend && npm run typecheck && npm test
+```
+
+O pytest cobre saúde do índice, qual arquivo volta para perguntas conhecidas, o fluxo SSE em modo mock, a forma do pedido ao provedor e a queda para a resposta local quando a chamada falha. A interface verifica o parser de eventos e o corte do título da conversa, e o `tsc` confere o TypeScript.
+
+O GitHub Actions repete esses dois blocos em Python 3.12 e Node.js 22.
+
+#### Modo mock
+
+Se `OPENAI_API_KEY` está ausente ou em branco, `/health` responde `"mode": "mock"` e `"model": null`. O `/chat` recupera os blocos, manda a lista no evento `sources` e em seguida emite a resposta em pedaços no evento `token`. A resposta local é extrativa: pega a frase do melhor bloco que mais cruza com a pergunta e a frase seguinte, na ordem do documento, com uma linha dizendo que o texto veio dos documentos. Não há chamada de rede.
+
+`MOCK_TOKEN_DELAY_MS` só controla o intervalo dessa emissão. Nos testes o valor é zero.
+
+Para usar um modelo, preencha a chave e, se quiser, `LLM_BASE_URL` e `LLM_MODEL`. O cliente pede `stream: true` em `{LLM_BASE_URL}/chat/completions`. A chave fica no header `Authorization` e não é escrita na resposta. Se a conexão ou o status falham, o evento `done` vem com `"mode": "mock-fallback"` e o corpo passa a ser a resposta local. A tela continua utilizável.
+
+O índice denso é opcional de propósito. Para poucos Markdowns, TF-IDF acerta a pergunta lexical e não exige download. O fallback existe para o processo subir mesmo quando o modelo de sentenças não está instalado.
+
+#### API
+
+```bash
+curl -s http://127.0.0.1:8000/health
+```
+
+```bash
+curl -N -X POST http://127.0.0.1:8000/chat \
+  -H 'content-type: application/json' \
+  -d '{"messages":[{"role":"user","content":"Como funciona o modo mock?"}]}'
+```
+
+O corpo aceita até 40 mensagens, com `role` em `user`, `assistant` ou `system`, e `top_k` de 1 a 8. A recuperação usa a última mensagem de usuário. Quando há provedor, as últimas 12 mensagens de usuário e assistente seguem junto com o pedido.
+
+### Licença
+
+MIT. Copyright (c) 2026 André Paulo Dantas de Araújo. O texto está em `LICENSE`.
