@@ -1,17 +1,18 @@
 # Fonte
 
-Chatbot de portfólio com recuperação local de documentos e modo offline.  
-Portfolio chatbot with local document retrieval and an offline mode.
+Portfolio chatbot with local document retrieval and an offline mode.  
+Chatbot de portfólio com recuperação local de documentos e modo offline.
 
+André Paulo Dantas de Araújo · PhD in Computer Science, Universidade Federal Fluminense (UFF)  
 André Paulo Dantas de Araújo · Doutor em Ciência da Computação, Universidade Federal Fluminense (UFF)
 
-![Interface do Fonte em modo mock, com a resposta e o painel de fontes](docs/screenshot.png)
+![Fonte interface in mock mode, with the answer and the sources panel](docs/screenshot.png)
 
-*Captura da aplicação em execução, sem chave de provedor. A pergunta foi enviada pela interface e a resposta saiu do índice local.*  
-*Screenshot of the running app, with no provider key. The question was sent from the interface and the answer came from the local index.*
+*Screenshot of the running app, with no provider key. The question was sent from the interface and the answer came from the local index.*  
+*Captura da aplicação em execução, sem chave de provedor. A pergunta foi enviada pela interface e a resposta saiu do índice local.*
 
-O nome Fonte é literal: cada resposta aponta o trecho de onde saiu.  
-The name Fonte means source: each answer points at the passage it came from.
+The name Fonte means source: each answer points at the passage it came from.  
+O nome Fonte é literal: cada resposta aponta o trecho de onde saiu.
 
 ## English
 
